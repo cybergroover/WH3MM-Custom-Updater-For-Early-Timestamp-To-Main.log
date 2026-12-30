@@ -85,7 +85,7 @@ jobs:
       - name: Set up the Node version used by the project
         uses: actions/setup-node@v4
         with:
-          node-version: 20.18.1
+          node-version: 24
 
       - name: Install the project's Yarn version
         shell: pwsh
@@ -105,7 +105,7 @@ jobs:
       - name: Install dependencies
         working-directory: upstream-source
         shell: pwsh
-        run: yarn install --frozen-lockfile --ignore-engines
+        run: yarn install --frozen-lockfile
 
       - name: Build the Windows application ZIP
         working-directory: upstream-source
