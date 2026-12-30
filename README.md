@@ -14,13 +14,9 @@ A GitHub Actions workflow checks the official repository hourly. When a newer of
 
 ## One-time setup
 
-1. Create a **new public repository** on GitHub, for example `WH3MM-Custom-Updater`. Do not initialise it with a README, licence or `.gitignore`.
-2. Extract this kit and upload/commit its contents to the repository's default branch. The `.github` directory must be at the repository root.
-3. In the repository's **Settings → Actions → General → Workflow permissions**, allow the workflow to have read and write permissions. The workflow also declares `contents: write`.
-4. Open **Actions → Build patched WH3 Mod Manager → Run workflow**. Run it once. It will build the newest official source and publish a custom Windows release.
-5. Open the repository's **Releases** page and download the asset named like `wh3mm-win32-x64-2.33.0-custom.1.zip`.
-6. Close WH3 Mod Manager. Back up its existing installation folder. Extract the downloaded ZIP into that installation folder, preserving the folder structure and allowing the custom files to replace the official ones.
-7. Start the custom `wh3mm.exe`. Its update checker now looks at your public custom repository.
+1. Open the repository's **Releases** page and download the asset named like `wh3mm-win32-x64-2.33.0-custom.1.zip`.
+2. Close WH3 Mod Manager. Back up its existing installation folder. Extract the downloaded ZIP into that installation folder, preserving the folder structure and allowing the custom files to replace the official ones.
+3. Start the custom `wh3mm.exe`. Its update checker now looks at your public custom repository.
 
 ## After setup
 
