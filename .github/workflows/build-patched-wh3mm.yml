@@ -70,7 +70,7 @@ jobs:
   build:
     needs: check-upstream
     if: needs.check-upstream.outputs.should_build == 'true'
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       - name: Check out this custom-updater repository
         uses: actions/checkout@v4
@@ -85,7 +85,7 @@ jobs:
       - name: Set up the Node version used by the project
         uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 24.14.0
 
       - name: Install the project's Yarn version
         shell: pwsh
