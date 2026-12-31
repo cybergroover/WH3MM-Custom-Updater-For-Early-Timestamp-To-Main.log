@@ -1,6 +1,20 @@
 # WH3 Mod Manager custom launch-logging updater
 
+## TLDR
+
 This starter kit creates a **custom Windows WH3 Mod Manager release feed**. The custom build adds a timestamped entry to `main.log` as soon as the shared `startGame` handler receives a launch request. The same custom build checks this repository for its updates instead of checking the official Shazbot repository directly.
+
+## Intro
+
+Hey dudes, so I'm testing mods at the moment, making my Karak Azul overhaul mod (and some Dwarf-related submods to integrate with that and enhance Dwarf play).
+
+I'm super new to modding, and on ChatGPT's advice I have made a custom version of Prop Joe/Shazbot's WH3 Mod Manager (that updates automatically when Prop Joe/Shazbot's updates) which adds a "[LAUNCH ATTEMPT]" entry to Prop Joe/Shazbot's WH3 Mod Manager's main.log as quickly as possible after after clicking "Play" or "Continue". This is because I want a game-start record (a record that shows when a game run started, ie when I clicked the "Play"/"Continue") that my desktop AI app (and I) can check  so that it knows which game logs and crash reports are relevant for that game run (by seeing which logs were edited after that game-start record) and thus can check those relevant game logs and crash reports to ID what mods errors caused a crash.
+
+afaik the earliest existing  game-start record is but it's later than [LAUNCH ATTEMPT] so if a crash happens before used_mods.txt is written there is no record of when the game-started began so we won't know which (ie the time from when) crash-related logs are for that crash (so won't know which logs to check for a crash)
+
+("temp dir" is also written quite early in  main.log after clicking "Play"/"Continue" but it is written multiple times in the same game run which means there is not automatic way to know which of its instances indicates the start of a game run. " playGameClicked"  is written in  main.log before all of them but only fires when "Play" and not "Continue" is clicked).
+
+##GitHub functions
 
 A GitHub Actions workflow checks the official repository hourly. When a newer official release is found, it checks out that exact source tag, applies the modification with strict source checks, builds the Windows ZIP using the project's documented Node/Yarn versions, and publishes a patched release here. Your installed custom manager can then receive that patched ZIP through its normal in-app updater.
 
