@@ -2,7 +2,7 @@
 
 ## TLDR
 
-This starter kit creates a **custom Windows WH3 Mod Manager release feed**. The custom build adds a timestamped entry to `main.log` as soon as the shared `startGame` handler receives a launch request. The same custom build checks this repository for its updates instead of checking the official Shazbot repository directly.
+This starter kit creates a **custom Windows WH3 Mod Manager release feed**. The custom build adds a timestamped entry to `main.log` as soon as the shared `startGame` handler receives a launch request. This updates automatically (using this repo).
 
 ## Intro
 
@@ -16,7 +16,7 @@ afaik the earliest existing  game-start record is but it's later than [LAUNCH AT
 
 ##GitHub functions
 
-A GitHub Actions workflow checks the official repository hourly. When a newer official release is found, it checks out that exact source tag, applies the modification with strict source checks, builds the Windows ZIP using the project's documented Node/Yarn versions, and publishes a patched release here. Your installed custom manager can then receive that patched ZIP through its normal in-app updater.
+The same custom build checks this repository for its updates instead of checking the official Shazbot repository directly. A GitHub Actions workflow checks the official repository hourly. When a newer official release is found, it checks out that exact source tag, applies the modification with strict source checks, builds the Windows ZIP using the project's documented Node/Yarn versions, and publishes a patched release here. Your installed custom manager can then receive that patched ZIP through its normal in-app updater.
 
 ## Important requirements
 
