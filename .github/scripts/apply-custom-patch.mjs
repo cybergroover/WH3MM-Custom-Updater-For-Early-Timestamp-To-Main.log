@@ -33,6 +33,63 @@ function replaceExactlyOnce(filePath, oldText, newText, description) {
   fs.writeFileSync(filePath, source.replace(oldText, newText), 'utf8');
 }
 
+
+const v3LaunchPath = path.join(sourceDir, 'native', 'crates', 'whmm-backend', 'src', 'app', 'launch.rs');
+const v3ReleasePath = path.join(sourceDir, 'native', 'crates', 'whmm-backend', 'src', 'app', 'update', 'release.rs');
+const v3CargoPath = path.join(sourceDir, 'native', 'Cargo.toml');
+
+// WH3MM v3 is the native Rust/Tauri application. Patch the shared backend entry point
+// before it parses the request, so Play and Continue receive the same early marker.
+if (fs.existsSync(v3LaunchPath) || fs.existsSync(v3ReleasePath) || fs.existsSync(v3CargoPath)) {
+  for (const file of [v3LaunchPath, v3ReleasePath, v3CargoPath, packagePath]) {
+    if (!fs.existsSync(file)) fail(`Required v3 source file not found: ${file}`);
+  }
+  if (!/^\d+\.\d+\.\d+$/.test(customVersion)) {
+    fail(`WH3MM v3 requires a stable MAJOR.MINOR.PATCH version; received '${customVersion}'.`);
+  }
+
+  const v3LaunchAnchor = 'let request = StartGameRequest::from_json(request_json)?;';
+  replaceExactlyOnce(
+    v3LaunchPath,
+    v3LaunchAnchor,
+    'log::info!("[LAUNCH ATTEMPT] startGame request received");\n        ' + v3LaunchAnchor,
+    'Insert v3 launch-attempt log before request parsing',
+  );
+
+  const upstreamReleaseUrl = 'const RELEASE_URL: &str = "https://api.github.com/repos/Shazbot/WH3-Mod-Manager/releases/latest";';
+  const customReleaseUrl = 'const RELEASE_URL: &str = "https://api.github.com/repos/' + customRepo + '/releases/latest";';
+  replaceExactlyOnce(
+    v3ReleasePath,
+    upstreamReleaseUrl,
+    customReleaseUrl,
+    'Redirect v3 in-app update checks to the custom release repository',
+  );
+
+  const packageJson = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
+  packageJson.version = customVersion;
+  fs.writeFileSync(packagePath, `${JSON.stringify(packageJson, null, 2)}\n`, 'utf8');
+
+  const cargoSource = fs.readFileSync(v3CargoPath, 'utf8');
+  const workspaceVersion = cargoSource.match(/(\[workspace\.package\][\s\S]*?^version\s*=\s*")([^"]+)(")/m);
+  if (!workspaceVersion) fail('Could not find [workspace.package] version in native/Cargo.toml.');
+  const updatedCargo = cargoSource.replace(
+    workspaceVersion[0],
+    workspaceVersion[1] + customVersion + workspaceVersion[3],
+  );
+  fs.writeFileSync(v3CargoPath, updatedCargo, 'utf8');
+
+  const buildInfo = {
+    customRepository: customRepo,
+    customVersion,
+    launchLog: '[LAUNCH ATTEMPT] startGame request received; main.log prefix supplies local timestamp',
+  };
+  fs.writeFileSync(path.join(sourceDir, 'WH3MM-CUSTOM-BUILD.json'), `${JSON.stringify(buildInfo, null, 2)}\n`, 'utf8');
+
+  console.log('Applied WH3MM v3 launch logging and custom update-feed patches successfully.');
+  console.log(`Custom update repository: ${customRepo}`);
+  console.log(`Custom package/Cargo version: ${customVersion}`);
+  process.exit(0);
+}
 const ipcPath = path.join(sourceDir, 'src', 'ipcMainListeners.ts');
 const indexPath = path.join(sourceDir, 'src', 'index.ts');
 const packagePath = path.join(sourceDir, 'package.json');
