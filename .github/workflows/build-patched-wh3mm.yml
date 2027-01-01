@@ -17,16 +17,16 @@ jobs:
   check-upstream:
     runs-on: ubuntu-latest
     outputs:
-      should_build: \${{ steps.check.outputs.should_build }}
-      upstream_tag: \${{ steps.check.outputs.upstream_tag }}
-      custom_version: \${{ steps.check.outputs.custom_version }}
-      release_tag: \${{ steps.check.outputs.release_tag }}
+      should_build: ${{ steps.check.outputs.should_build }}
+      upstream_tag: ${{ steps.check.outputs.upstream_tag }}
+      custom_version: ${{ steps.check.outputs.custom_version }}
+      release_tag: ${{ steps.check.outputs.release_tag }}
     steps:
       - name: Compare latest official v3 release with the last custom v3 build
         id: check
         env:
-          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
-          CUSTOM_REPOSITORY: \${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CUSTOM_REPOSITORY: ${{ github.repository }}
         shell: bash
         run: |
           set -euo pipefail
@@ -40,13 +40,13 @@ jobs:
           fi
 
           built_upstream_tag=""
-          if custom_json="$(gh api "repos/\${CUSTOM_REPOSITORY}/releases/latest" 2>/dev/null)"; then
+          if custom_json="$(gh api "repos/${CUSTOM_REPOSITORY}/releases/latest" 2>/dev/null)"; then
             built_upstream_tag="$(jq -r '.body // ""' <<< "$custom_json" | sed -n 's/^Built from upstream tag: *//p' | head -n 1 | tr -d '\r')"
           fi
 
-          echo "Official latest tag: \${upstream_tag}"
-          echo "Last custom build source tag: \${built_upstream_tag:-<none>}"
-          echo "upstream_tag=\${upstream_tag}" >> "$GITHUB_OUTPUT"
+          echo "Official latest tag: ${upstream_tag}"
+          echo "Last custom build source tag: ${built_upstream_tag:-<none>}"
+          echo "upstream_tag=${upstream_tag}" >> "$GITHUB_OUTPUT"
 
           if [[ "$upstream_tag" == "$built_upstream_tag" ]]; then
             echo "should_build=false" >> "$GITHUB_OUTPUT"
@@ -54,11 +54,11 @@ jobs:
             exit 0
           fi
 
-          custom_version="\${upstream_tag#v}"
+          custom_version="${upstream_tag#v}"
           echo "should_build=true" >> "$GITHUB_OUTPUT"
-          echo "custom_version=\${custom_version}" >> "$GITHUB_OUTPUT"
-          echo "release_tag=v\${custom_version}" >> "$GITHUB_OUTPUT"
-          echo "Will build \${upstream_tag} as custom version \${custom_version}."
+          echo "custom_version=${custom_version}" >> "$GITHUB_OUTPUT"
+          echo "release_tag=v${custom_version}" >> "$GITHUB_OUTPUT"
+          echo "Will build ${upstream_tag} as custom version ${custom_version}."
 
   build:
     needs: check-upstream
@@ -73,7 +73,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: Shazbot/WH3-Mod-Manager
-          ref: \${{ needs.check-upstream.outputs.upstream_tag }}
+          ref: ${{ needs.check-upstream.outputs.upstream_tag }}
           path: upstream-source
 
       - name: Set up the Node version used by the project
@@ -101,12 +101,12 @@ jobs:
       - name: Apply the launch log and custom update-feed changes
         shell: pwsh
         env:
-          CUSTOM_REPOSITORY: \${{ github.repository }}
-          CUSTOM_VERSION: \${{ needs.check-upstream.outputs.custom_version }}
+          CUSTOM_REPOSITORY: ${{ github.repository }}
+          CUSTOM_VERSION: ${{ needs.check-upstream.outputs.custom_version }}
         run: |
-          node .github/scripts/apply-custom-patch.mjs \`
-            --source upstream-source \`
-            --repo "$env:CUSTOM_REPOSITORY" \`
+          node .github/scripts/apply-custom-patch.mjs `
+            --source upstream-source `
+            --repo "$env:CUSTOM_REPOSITORY" `
             --version "$env:CUSTOM_VERSION"
 
       - name: Install dependencies
@@ -124,7 +124,7 @@ jobs:
         working-directory: upstream-source
         shell: pwsh
         env:
-          CUSTOM_VERSION: \${{ needs.check-upstream.outputs.custom_version }}
+          CUSTOM_VERSION: ${{ needs.check-upstream.outputs.custom_version }}
         run: |
           $expected = Join-Path "out\make\zip\win32\x64" "wh3mm-win32-x64-$env:CUSTOM_VERSION.zip"
           if (-not (Test-Path -LiteralPath $expected -PathType Leaf)) {
@@ -139,8 +139,8 @@ jobs:
       - name: Save the build for verification
         uses: actions/upload-artifact@v7
         with:
-          name: wh3mm-win32-x64-\${{ needs.check-upstream.outputs.custom_version }}
-          path: \${{ steps.asset.outputs.path }}
+          name: wh3mm-win32-x64-${{ needs.check-upstream.outputs.custom_version }}
+          path: ${{ steps.asset.outputs.path }}
           retention-days: 5
           if-no-files-found: error
 
@@ -149,13 +149,13 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: \${{ needs.check-upstream.outputs.release_tag }}
-          name: WH3 Mod Manager \${{ needs.check-upstream.outputs.custom_version }} (launch logging)
+          tag_name: ${{ needs.check-upstream.outputs.release_tag }}
+          name: WH3 Mod Manager ${{ needs.check-upstream.outputs.custom_version }} (launch logging)
           body: |
-            Built from upstream tag: \${{ needs.check-upstream.outputs.upstream_tag }}
+            Built from upstream tag: ${{ needs.check-upstream.outputs.upstream_tag }}
 
             This Windows build adds a [LAUNCH ATTEMPT] entry in the shared game-launch request handler, before request parsing. The main.log prefix supplies its local timestamp. It also checks this repository for subsequent updates.
-          files: \${{ steps.asset.outputs.path }}
+          files: ${{ steps.asset.outputs.path }}
           fail_on_unmatched_files: true
           prerelease: false
           make_latest: true
