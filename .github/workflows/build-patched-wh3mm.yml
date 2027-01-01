@@ -1,6 +1,9 @@
 name: Build custom WH3 Mod Manager v3
 
 on:
+  push:
+    branches:
+      - 'integrate/**'
   workflow_dispatch:
   schedule:
     # Check the official repository hourly. Scheduled runs may be delayed by GitHub.
@@ -79,8 +82,9 @@ jobs:
       - name: Set up the Node version used by the project
         uses: actions/setup-node@v7
         with:
-          node-version: 24.14
+          node-version: "24.14"
           cache: yarn
+          cache-dependency-path: upstream-source/yarn.lock
 
       - name: Install the project's Yarn version
         shell: pwsh
@@ -108,6 +112,32 @@ jobs:
             --source upstream-source `
             --repo "$env:CUSTOM_REPOSITORY" `
             --version "$env:CUSTOM_VERSION"
+
+      - name: Verify the patched source and matching versions
+        working-directory: upstream-source
+        shell: pwsh
+        env:
+          CUSTOM_REPOSITORY: ${{ github.repository }}
+          CUSTOM_VERSION: ${{ needs.check-upstream.outputs.custom_version }}
+        run: |
+          $launch = Get-Content -Raw "native/crates/whmm-backend/src/app/launch.rs"
+          $release = Get-Content -Raw "native/crates/whmm-backend/src/app/update/release.rs"
+          $package = Get-Content -Raw "package.json" | ConvertFrom-Json
+          $cargo = Get-Content -Raw "native/Cargo.toml"
+
+          if (-not $launch.Contains('log::info!("[LAUNCH ATTEMPT] startGame request received");')) {
+            throw "The launch-attempt log was not inserted."
+          }
+          if (-not $release.Contains("https://api.github.com/repos/$env:CUSTOM_REPOSITORY/releases/latest")) {
+            throw "The in-app updater still does not point to the custom repository."
+          }
+          if ($package.version -ne $env:CUSTOM_VERSION) {
+            throw "package.json version does not match the requested custom version."
+          }
+          if ($cargo -notmatch '(?ms)^\[workspace\.package\]\s*.*?^version\s*=\s*"' + [regex]::Escape($env:CUSTOM_VERSION) + '"') {
+            throw "native/Cargo.toml workspace version does not match the requested custom version."
+          }
+          Write-Host "Verified launch marker, custom update URL, package version, and Cargo workspace version."
 
       - name: Install dependencies
         working-directory: upstream-source
