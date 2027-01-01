@@ -21,6 +21,7 @@ jobs:
       upstream_tag: ${{ steps.check.outputs.upstream_tag }}
       custom_version: ${{ steps.check.outputs.custom_version }}
       release_tag: ${{ steps.check.outputs.release_tag }}
+      build_kind: ${{ steps.check.outputs.build_kind }}
     steps:
       - name: Compare latest official release with the last custom build
         id: check
@@ -53,19 +54,32 @@ jobs:
             exit 0
           fi
 
+          if [[ "$upstream_tag" =~ ^v3\. ]]; then
+            build_kind="tauri"
+          elif [[ "$upstream_tag" =~ ^v2\. ]]; then
+            build_kind="electron"
+          else
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping unsupported upstream tag: ${upstream_tag}"
+            exit 0
+          fi
+
           upstream_version="${upstream_tag#v}"
-          if [[ -z "$built_upstream_tag" ]]; then
-            # One-time bootstrap build: use a SemVer prerelease version so the next
-            # official release (for example 2.33.1) is newer and is detected in-app.
+          if [[ "$build_kind" == "tauri" ]]; then
+            # Tauri packaging requires matching stable SemVer in package.json and native/Cargo.toml.
+            custom_version="$upstream_version"
+          elif [[ -z "$built_upstream_tag" ]]; then
+            # Preserve the existing v2 bootstrap prerelease behavior.
             custom_version="${upstream_version}-custom.1"
           else
             custom_version="$upstream_version"
           fi
 
           echo "should_build=true" >> "$GITHUB_OUTPUT"
+          echo "build_kind=${build_kind}" >> "$GITHUB_OUTPUT"
           echo "custom_version=${custom_version}" >> "$GITHUB_OUTPUT"
           echo "release_tag=v${custom_version}" >> "$GITHUB_OUTPUT"
-          echo "Will build ${upstream_tag} as custom version ${custom_version}."
+          echo "Will build ${upstream_tag} as ${build_kind} custom version ${custom_version}."
 
   build:
     needs: check-upstream
@@ -91,6 +105,15 @@ jobs:
         shell: pwsh
         run: npm install --global yarn@1.22.22
 
+      - name: Install the pinned Rust toolchain for v3
+        if: needs.check-upstream.outputs.build_kind == 'tauri'
+        working-directory: upstream-source/native
+        shell: bash
+        run: |
+          rustup toolchain install
+          rustc --version
+          rustc --version | grep -q "rustc 1.100" || { echo "pinned Rust toolchain is not active"; exit 1; }
+
       - name: Apply the launch log and custom update-feed changes
         shell: pwsh
         env:
@@ -107,27 +130,44 @@ jobs:
         shell: pwsh
         run: yarn install --frozen-lockfile
 
-      - name: Build the Windows application ZIP
+      - name: Build the Windows application ZIP (Electron v2)
+        if: needs.check-upstream.outputs.build_kind == 'electron'
         working-directory: upstream-source
         shell: pwsh
         run: yarn make
+
+      - name: Build the Windows Tauri package (native v3)
+        if: needs.check-upstream.outputs.build_kind == 'tauri'
+        working-directory: upstream-source
+        shell: pwsh
+        run: yarn package:tauri
 
       - name: Locate and name the Windows release asset
         id: asset
         working-directory: upstream-source
         shell: pwsh
         env:
+          BUILD_KIND: ${{ needs.check-upstream.outputs.build_kind }}
           CUSTOM_VERSION: ${{ needs.check-upstream.outputs.custom_version }}
         run: |
-          $matches = @(
-            Get-ChildItem -Path "out\make" -Filter "*.zip" -Recurse -File |
-              Where-Object { $_.Name -match "win32-x64" }
-          )
-          if ($matches.Count -ne 1) {
-            throw "Expected exactly one Windows win32-x64 ZIP in out\make; found $($matches.Count)."
+          if ($env:BUILD_KIND -eq "tauri") {
+            $expected = Join-Path "out\make\zip\win32\x64" "wh3mm-win32-x64-$env:CUSTOM_VERSION.zip"
+            if (-not (Test-Path -LiteralPath $expected -PathType Leaf)) {
+              throw "Expected v3 Windows ZIP not found: $expected"
+            }
+            $sourceAsset = Get-Item -LiteralPath $expected
+          } else {
+            $matches = @(
+              Get-ChildItem -Path "out\make" -Filter "*.zip" -Recurse -File |
+                Where-Object { $_.Name -match "win32-x64" }
+            )
+            if ($matches.Count -ne 1) {
+              throw "Expected exactly one v2 Windows win32-x64 ZIP in out\make; found $($matches.Count)."
+            }
+            $sourceAsset = $matches[0]
           }
           $asset = Join-Path $env:RUNNER_TEMP "wh3mm-win32-x64-$env:CUSTOM_VERSION.zip"
-          Copy-Item -LiteralPath $matches[0].FullName -Destination $asset
+          Copy-Item -LiteralPath $sourceAsset.FullName -Destination $asset
           "path=$asset" >> $env:GITHUB_OUTPUT
           Write-Host "Release asset: $asset"
 
@@ -139,7 +179,7 @@ jobs:
           body: |
             Built from upstream tag: ${{ needs.check-upstream.outputs.upstream_tag }}
 
-            This Windows build includes a timestamped `[LAUNCH ATTEMPT]` entry at the start of the shared `startGame` handler. It also checks this repository for subsequent updates.
+            This Windows build includes a `[LAUNCH ATTEMPT]` entry at the start of the shared game-launch request handler, before request parsing and launch preparation. The main.log prefix supplies its local timestamp. It also checks this repository for subsequent updates.
           files: ${{ steps.asset.outputs.path }}
           fail_on_unmatched_files: true
           prerelease: false
