@@ -161,7 +161,7 @@ jobs:
             throw "Expected v3 Windows ZIP not found: $expected"
           }
 
-          $asset = Join-Path $env:RUNNER_TEMP "wh3mm-win32-x64-$env:CUSTOM_VERSION.zip"
+          $asset = Join-Path $env:RUNNER_TEMP "WH3MM-Custom-Updater-For-Early-Timestamp-To-Main.log-v$env:CUSTOM_VERSION-Windows-x64.zip"
           Copy-Item -LiteralPath $expected -Destination $asset
           "path=$asset" >> $env:GITHUB_OUTPUT
           Write-Host "Release asset: $asset"
@@ -169,7 +169,7 @@ jobs:
       - name: Save the build for verification
         uses: actions/upload-artifact@v7
         with:
-          name: wh3mm-win32-x64-${{ needs.check-upstream.outputs.custom_version }}
+          name: WH3MM-Custom-Updater-For-Early-Timestamp-To-Main.log-v${{ needs.check-upstream.outputs.custom_version }}-Windows-x64
           path: ${{ steps.asset.outputs.path }}
           retention-days: 5
           if-no-files-found: error
