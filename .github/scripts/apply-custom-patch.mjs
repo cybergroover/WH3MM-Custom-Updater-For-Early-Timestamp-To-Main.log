@@ -33,7 +33,7 @@ function replaceExactlyOnce(filePath, oldText, newText, description) {
   fs.writeFileSync(filePath, source.replace(oldText, newText), 'utf8');
 }
 
-
+const packagePath = path.join(sourceDir, 'package.json');
 const v3LaunchPath = path.join(sourceDir, 'native', 'crates', 'whmm-backend', 'src', 'app', 'launch.rs');
 const v3ReleasePath = path.join(sourceDir, 'native', 'crates', 'whmm-backend', 'src', 'app', 'update', 'release.rs');
 const v3CargoPath = path.join(sourceDir, 'native', 'Cargo.toml');
@@ -92,7 +92,6 @@ if (fs.existsSync(v3LaunchPath) || fs.existsSync(v3ReleasePath) || fs.existsSync
 }
 const ipcPath = path.join(sourceDir, 'src', 'ipcMainListeners.ts');
 const indexPath = path.join(sourceDir, 'src', 'index.ts');
-const packagePath = path.join(sourceDir, 'package.json');
 for (const file of [ipcPath, indexPath, packagePath]) {
   if (!fs.existsSync(file)) fail(`Required source file not found: ${file}`);
 }
