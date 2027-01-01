@@ -1,4 +1,4 @@
-name: Build patched WH3 Mod Manager
+name: Build custom WH3 Mod Manager v3
 
 on:
   workflow_dispatch:
@@ -10,103 +10,83 @@ permissions:
   contents: write
 
 concurrency:
-  group: build-patched-wh3mm
+  group: build-custom-wh3mm-v3
   cancel-in-progress: false
 
 jobs:
   check-upstream:
     runs-on: ubuntu-latest
     outputs:
-      should_build: ${{ steps.check.outputs.should_build }}
-      upstream_tag: ${{ steps.check.outputs.upstream_tag }}
-      custom_version: ${{ steps.check.outputs.custom_version }}
-      release_tag: ${{ steps.check.outputs.release_tag }}
-      build_kind: ${{ steps.check.outputs.build_kind }}
+      should_build: \${{ steps.check.outputs.should_build }}
+      upstream_tag: \${{ steps.check.outputs.upstream_tag }}
+      custom_version: \${{ steps.check.outputs.custom_version }}
+      release_tag: \${{ steps.check.outputs.release_tag }}
     steps:
-      - name: Compare latest official release with the last custom build
+      - name: Compare latest official v3 release with the last custom v3 build
         id: check
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CUSTOM_REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+          CUSTOM_REPOSITORY: \${{ github.repository }}
         shell: bash
         run: |
           set -euo pipefail
 
           upstream_json="$(gh api repos/Shazbot/WH3-Mod-Manager/releases/latest)"
           upstream_tag="$(jq -r '.tag_name' <<< "$upstream_json")"
-          if [[ -z "$upstream_tag" || "$upstream_tag" == "null" ]]; then
-            echo "Could not determine the latest official release tag." >&2
-            exit 1
+          if [[ ! "$upstream_tag" =~ ^v3\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Latest upstream tag is not a supported stable v3 release: $upstream_tag" >&2
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
 
           built_upstream_tag=""
-          if custom_json="$(gh api "repos/${CUSTOM_REPOSITORY}/releases/latest" 2>/dev/null)"; then
+          if custom_json="$(gh api "repos/\${CUSTOM_REPOSITORY}/releases/latest" 2>/dev/null)"; then
             built_upstream_tag="$(jq -r '.body // ""' <<< "$custom_json" | sed -n 's/^Built from upstream tag: *//p' | head -n 1 | tr -d '\r')"
           fi
 
-          echo "Official latest tag: ${upstream_tag}"
-          echo "Last custom build source tag: ${built_upstream_tag:-<none>}"
-          echo "upstream_tag=${upstream_tag}" >> "$GITHUB_OUTPUT"
+          echo "Official latest tag: \${upstream_tag}"
+          echo "Last custom build source tag: \${built_upstream_tag:-<none>}"
+          echo "upstream_tag=\${upstream_tag}" >> "$GITHUB_OUTPUT"
 
           if [[ "$upstream_tag" == "$built_upstream_tag" ]]; then
             echo "should_build=false" >> "$GITHUB_OUTPUT"
-            echo "No new upstream version; nothing to build."
+            echo "No new upstream v3 version; nothing to build."
             exit 0
           fi
 
-          if [[ "$upstream_tag" =~ ^v3\. ]]; then
-            build_kind="tauri"
-          elif [[ "$upstream_tag" =~ ^v2\. ]]; then
-            build_kind="electron"
-          else
-            echo "should_build=false" >> "$GITHUB_OUTPUT"
-            echo "Skipping unsupported upstream tag: ${upstream_tag}"
-            exit 0
-          fi
-
-          upstream_version="${upstream_tag#v}"
-          if [[ "$build_kind" == "tauri" ]]; then
-            # Tauri packaging requires matching stable SemVer in package.json and native/Cargo.toml.
-            custom_version="$upstream_version"
-          elif [[ -z "$built_upstream_tag" ]]; then
-            # Preserve the existing v2 bootstrap prerelease behavior.
-            custom_version="${upstream_version}-custom.1"
-          else
-            custom_version="$upstream_version"
-          fi
-
+          custom_version="\${upstream_tag#v}"
           echo "should_build=true" >> "$GITHUB_OUTPUT"
-          echo "build_kind=${build_kind}" >> "$GITHUB_OUTPUT"
-          echo "custom_version=${custom_version}" >> "$GITHUB_OUTPUT"
-          echo "release_tag=v${custom_version}" >> "$GITHUB_OUTPUT"
-          echo "Will build ${upstream_tag} as ${build_kind} custom version ${custom_version}."
+          echo "custom_version=\${custom_version}" >> "$GITHUB_OUTPUT"
+          echo "release_tag=v\${custom_version}" >> "$GITHUB_OUTPUT"
+          echo "Will build \${upstream_tag} as custom version \${custom_version}."
 
   build:
     needs: check-upstream
     if: needs.check-upstream.outputs.should_build == 'true'
-    runs-on: windows-2022
+    runs-on: windows-latest
+    timeout-minutes: 90
     steps:
       - name: Check out this custom-updater repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Check out the exact official source release
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: Shazbot/WH3-Mod-Manager
-          ref: ${{ needs.check-upstream.outputs.upstream_tag }}
+          ref: \${{ needs.check-upstream.outputs.upstream_tag }}
           path: upstream-source
 
       - name: Set up the Node version used by the project
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 24.14.0
+          node-version: 24.14
+          cache: yarn
 
       - name: Install the project's Yarn version
         shell: pwsh
         run: npm install --global yarn@1.22.22
 
-      - name: Install the pinned Rust toolchain for v3
-        if: needs.check-upstream.outputs.build_kind == 'tauri'
+      - name: Install the pinned Rust toolchain
         working-directory: upstream-source/native
         shell: bash
         run: |
@@ -114,15 +94,19 @@ jobs:
           rustc --version
           rustc --version | grep -q "rustc 1.100" || { echo "pinned Rust toolchain is not active"; exit 1; }
 
+      - name: Validate the custom patch script
+        shell: pwsh
+        run: node --check .github/scripts/apply-custom-patch.mjs
+
       - name: Apply the launch log and custom update-feed changes
         shell: pwsh
         env:
-          CUSTOM_REPOSITORY: ${{ github.repository }}
-          CUSTOM_VERSION: ${{ needs.check-upstream.outputs.custom_version }}
+          CUSTOM_REPOSITORY: \${{ github.repository }}
+          CUSTOM_VERSION: \${{ needs.check-upstream.outputs.custom_version }}
         run: |
-          node .github/scripts/apply-custom-patch.mjs `
-            --source upstream-source `
-            --repo "$env:CUSTOM_REPOSITORY" `
+          node .github/scripts/apply-custom-patch.mjs \`
+            --source upstream-source \`
+            --repo "$env:CUSTOM_REPOSITORY" \`
             --version "$env:CUSTOM_VERSION"
 
       - name: Install dependencies
@@ -130,14 +114,7 @@ jobs:
         shell: pwsh
         run: yarn install --frozen-lockfile
 
-      - name: Build the Windows application ZIP (Electron v2)
-        if: needs.check-upstream.outputs.build_kind == 'electron'
-        working-directory: upstream-source
-        shell: pwsh
-        run: yarn make
-
-      - name: Build the Windows Tauri package (native v3)
-        if: needs.check-upstream.outputs.build_kind == 'tauri'
+      - name: Build the Windows Tauri package
         working-directory: upstream-source
         shell: pwsh
         run: yarn package:tauri
@@ -147,40 +124,38 @@ jobs:
         working-directory: upstream-source
         shell: pwsh
         env:
-          BUILD_KIND: ${{ needs.check-upstream.outputs.build_kind }}
-          CUSTOM_VERSION: ${{ needs.check-upstream.outputs.custom_version }}
+          CUSTOM_VERSION: \${{ needs.check-upstream.outputs.custom_version }}
         run: |
-          if ($env:BUILD_KIND -eq "tauri") {
-            $expected = Join-Path "out\make\zip\win32\x64" "wh3mm-win32-x64-$env:CUSTOM_VERSION.zip"
-            if (-not (Test-Path -LiteralPath $expected -PathType Leaf)) {
-              throw "Expected v3 Windows ZIP not found: $expected"
-            }
-            $sourceAsset = Get-Item -LiteralPath $expected
-          } else {
-            $matches = @(
-              Get-ChildItem -Path "out\make" -Filter "*.zip" -Recurse -File |
-                Where-Object { $_.Name -match "win32-x64" }
-            )
-            if ($matches.Count -ne 1) {
-              throw "Expected exactly one v2 Windows win32-x64 ZIP in out\make; found $($matches.Count)."
-            }
-            $sourceAsset = $matches[0]
+          $expected = Join-Path "out\make\zip\win32\x64" "wh3mm-win32-x64-$env:CUSTOM_VERSION.zip"
+          if (-not (Test-Path -LiteralPath $expected -PathType Leaf)) {
+            throw "Expected v3 Windows ZIP not found: $expected"
           }
+
           $asset = Join-Path $env:RUNNER_TEMP "wh3mm-win32-x64-$env:CUSTOM_VERSION.zip"
-          Copy-Item -LiteralPath $sourceAsset.FullName -Destination $asset
+          Copy-Item -LiteralPath $expected -Destination $asset
           "path=$asset" >> $env:GITHUB_OUTPUT
           Write-Host "Release asset: $asset"
 
+      - name: Save the build for verification
+        uses: actions/upload-artifact@v7
+        with:
+          name: wh3mm-win32-x64-\${{ needs.check-upstream.outputs.custom_version }}
+          path: \${{ steps.asset.outputs.path }}
+          retention-days: 5
+          if-no-files-found: error
+
+      # An integration-branch run builds an artifact but cannot publish a release.
       - name: Publish the patched release to this repository
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ needs.check-upstream.outputs.release_tag }}
-          name: WH3 Mod Manager ${{ needs.check-upstream.outputs.custom_version }} (launch logging)
+          tag_name: \${{ needs.check-upstream.outputs.release_tag }}
+          name: WH3 Mod Manager \${{ needs.check-upstream.outputs.custom_version }} (launch logging)
           body: |
-            Built from upstream tag: ${{ needs.check-upstream.outputs.upstream_tag }}
+            Built from upstream tag: \${{ needs.check-upstream.outputs.upstream_tag }}
 
-            This Windows build includes a `[LAUNCH ATTEMPT]` entry at the start of the shared game-launch request handler, before request parsing and launch preparation. The main.log prefix supplies its local timestamp. It also checks this repository for subsequent updates.
-          files: ${{ steps.asset.outputs.path }}
+            This Windows build adds a [LAUNCH ATTEMPT] entry in the shared game-launch request handler, before request parsing. The main.log prefix supplies its local timestamp. It also checks this repository for subsequent updates.
+          files: \${{ steps.asset.outputs.path }}
           fail_on_unmatched_files: true
           prerelease: false
           make_latest: true
