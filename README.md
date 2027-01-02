@@ -1,3 +1,5 @@
+**UPDATE:The official wh3mm v.3.2.0 incorporates a better version (when Play is clicked: "playGameClicked: launch request ed (play)" and when Continue is clicked: "onContinueGameClicked: launch requested") of the implementation of this custom version's aim of having an as-early-as-possible record in wh3 logs of game start for reasons explained in the Intro below. Many thanks to the mod authors for kindly making that change. According to ChatGPT: the only possible benefit of this custom vesion over the official is that the official writes those entries in an asynchronous way (an asynchronous-write) which could result in a weaker write path (write-completion guarantee) but the [LAUNCH ATTEMPT] added by this custom mm does not have that problem. But for me that's not enough of a reason to keep using this so I'll switch back to using the official version: https://shazbot.github.io/WH3-Mod-Manager/download/**
+
 # WH3 Mod Manager custom launch-logging updater
 
 ## TLDR
