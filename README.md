@@ -4,7 +4,7 @@
 
 ## TLDR
 
-This starter kit creates a **custom Windows WH3 Mod Manager release feed**. The custom build adds a timestamped entry to `main.log` as soon as the shared `startGame` handler receives a launch request. This updates automatically (using this repo).
+This starter kit creates a **custom Windows WH3 Mod Manager release feed**. The custom build adds a timestamped entry to `main.log` as soon as the shared `startGame` handler receives a launch request. This updates automatically (using this repo). This is tested and working as of official wh3mm v.3.2.0.
 
 ## Intro
 
